@@ -1,0 +1,7 @@
+{
+  "none": [],
+  "openspec": ["OpenSpec/schemas/spec-driven"],
+  "spec-kit": ["spec-kit/templates/spec-template.md", "spec-kit/templates/commands/specify.md", "spec-kit/templates/commands/analyze.md"],
+  "agent-skills": ["agent-skills/skills/documentation-and-adrs"],
+  "custom": ["@framework/skills/product-documentation"]
+}

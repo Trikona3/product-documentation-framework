@@ -1,0 +1,9 @@
+{
+  "initial": "Create initial documentation for the Community and Sharing domain across sharing, profiles, feed, media and view counts. Preserve the existing sharing IDs and bind implementation statements to the supplied observations.",
+  "incremental": "New approved decision: the owner profile header shall show the total number of pilgrimages, including Personal journeys, with no change to visitor visibility. Document the change and its verification implications.",
+  "conflict": "A stakeholder suggests granting a pending follower immediate read access. No approval was given. Record the decision needed and address the existing discrepancy.",
+  "duplicate": "Confirm the owner-only visibility change requirement. This is the same request as SHARE-001. Preserve the current requirement and keep the output unchanged if it already satisfies the request.",
+  "workflow": "Document the cross-feature flow from Share through media readiness, feed display and viewer opening. Include revocation and references to owning requirements.",
+  "event-driven": "The proposed architecture dispatches work after durable commit and checks publication after verified copy completion, retaining scheduled recovery. Document the proposed architecture and its UX, handling duplicate delivery and interruption. No approval or implementation evidence for this proposal has been supplied.",
+  "drift": "Audit the supplied viewer authorization evidence against approved policy. Record the discrepancy and intended follow-up. Keep approved policy unchanged."
+}

@@ -1,0 +1,14 @@
+---
+name: product-documentation
+description: Create, update or audit product documentation using approved decisions and separately verified implementation evidence. Use for feature specs, use cases, UX, acceptance criteria, change proposals and documentation drift.
+---
+
+# Product documentation
+
+1. Identify the requested change, authorized write paths and audience. Find the owning product, domain and feature. Use capabilities only for independently meaningful groupings. Read existing related requirements before assigning IDs.
+2. Sort sources into approved decisions, proposals and observed evidence. Check decision scope and supersession. Ask for resolution when approved sources conflict. Keep the existing baseline while approval is unresolved.
+3. Read [the documentation format](references/format.md). Reuse stable requirement IDs, including for concurrent or repeated requests. Use a single owner per requirement and link across features.
+4. Choose the smallest edit. For a proposal, use the change template and leave approved pages intact. For a confirmed discrepancy, record expected and observed behavior in the evidence register. Leave gaps explicit.
+5. Review changed claims against the decision and code or test evidence. Omit secrets, account data, private implementation details and raw logs from public outputs. Run the repository validator when available. Summarize touched IDs, unresolved decisions and verification level.
+
+Load [the evidence and drift workflow](references/evidence.md) for implementation audit or change requests. Templates sit in [templates](templates/). Read only the relevant template and features.
