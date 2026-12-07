@@ -55,7 +55,12 @@ def digest(directory):
 
 
 def changes(raw):
-    return json.loads(raw, object_pairs_hook=unique_keys)
+    edits = json.loads(raw, object_pairs_hook=unique_keys)
+    if not isinstance(edits, dict) or any(
+        not valid_path(path) or not isinstance(body, str) for path, body in edits.items()
+    ):
+        raise ValueError("Invalid Markdown change map")
+    return edits
 
 
 def unique_keys(items):
@@ -126,10 +131,6 @@ def run_one(args, tier, model, candidate, scenario, repeat, version):
         if meta["exit_code"] == 0 and response.exists():
             try:
                 edits = changes(response.read_text())
-                if not isinstance(edits, dict) or any(
-                    not valid_path(path) or not isinstance(body, str) for path, body in edits.items()
-                ):
-                    raise ValueError("Invalid Markdown change map")
                 blind = args.out / "blind" / f"{run_id}.json"
                 blind.parent.mkdir(parents=True, exist_ok=True)
                 blind.write_text(json.dumps({"scenario": scenario, "edits": edits}, indent=2) + "\n")

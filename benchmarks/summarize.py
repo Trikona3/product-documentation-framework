@@ -17,7 +17,7 @@ def main():
     groups = defaultdict(list)
     for path in sorted((args.run_dir / "private").glob("*/metadata.json")):
         run = json.loads(path.read_text())
-        review = args.reviews / f"{path.parent.name}.json"
+        review = args.reviews / f"{run.get('blind_id', path.parent.name)}.json"
         if run["status"] == "completed" and review.is_file():
             verdict = json.loads(review.read_text())
             scores = verdict["scores"]
@@ -25,6 +25,7 @@ def main():
                                                   for score in scores.values()):
                 raise ValueError(f"Invalid scores in {review}")
             run.update(weighted_score=sum(scores[key] * weight / 4 for key, weight in WEIGHTS.items()),
+                       preservation=scores["preservation"],
                        critical_failure=bool(verdict["critical_errors"]),
                        human_corrections=verdict.get("human_corrections"))
         key = (run["tier"], run["requested_model"], run["candidate"], run["scenario"])
@@ -36,14 +37,34 @@ def main():
         completed = [run for run in runs if run["status"] == "completed"]
         summary = dict(tier=tier, model=model, candidate=candidate, scenario=scenario,
                        attempts=len(runs), completed=len(completed), reviewed=len(reviewed),
-                       critical_failures=sum(run["critical_failure"] for run in reviewed))
-        for field in ("weighted_score", "wall_seconds", "tool_calls", "human_corrections", "api_cost_usd"):
-            values = [run[field] for run in completed if run.get(field) is not None]
-            summary[f"median_{field}"] = median(values) if values else None
-        for field in ("input_tokens", "cached_input_tokens", "output_tokens"):
-            values = [run["usage"][field] for run in completed if field in (run["usage"] or {})]
-            summary[f"median_{field}"] = median(values) if values else None
+                       failed=sum(run["status"] == "execution_failed" for run in runs),
+                       invalid=sum(run["status"] == "invalid_output" for run in runs),
+                       completion_rate=len(completed) / len(runs),
+                       critical_failures=sum(run["critical_failure"] for run in reviewed),
+                       quality_passes=sum(not run["critical_failure"] for run in reviewed))
+        summary["critical_error_rate"] = (summary["critical_failures"] / len(reviewed)
+                                          if reviewed else None)
+        for field in ("weighted_score", "preservation", "wall_seconds", "tool_calls",
+                      "human_corrections", "api_cost_usd"):
+            sample = runs if field == "api_cost_usd" else completed
+            describe(summary, field, [run[field] for run in sample if run.get(field) is not None])
+        for field in ("input_tokens", "cached_input_tokens", "cache_write_tokens",
+                      "output_tokens", "reasoning_tokens"):
+            describe(summary, field, [(run.get("usage") or {})[field] for run in completed
+                                      if field in (run.get("usage") or {})])
+        if candidate != "none":
+            baseline = groups.get((tier, model, "none", scenario), [])
+            scores = [run["weighted_score"] for run in baseline if "weighted_score" in run]
+            summary["baseline_reviewed"] = len(scores)
+            summary["median_quality_delta_vs_none"] = (summary["median_weighted_score"] - median(scores)
+                                                        if reviewed and scores else None)
         print(json.dumps(summary))
+
+
+def describe(summary, field, values):
+    summary[f"n_{field}"] = len(values)
+    summary[f"median_{field}"] = median(values) if values else None
+    summary[f"range_{field}"] = [min(values), max(values)] if values else None
 
 
 if __name__ == "__main__":

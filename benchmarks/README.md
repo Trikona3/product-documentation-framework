@@ -1,5 +1,7 @@
 # Controlled benchmark
 
+For OpenCode V2, use the [isolated OpenCode runbook](opencode.md). Both runners use the same synthetic benchmark, candidate definitions and review rubric.
+
 Use a dedicated VM or user account where the Codex read-only sandbox works. Set up a benchmark-only login, with no custom skills, persistent memory, MCP connectors or private repositories. Use only the public synthetic evidence supplied here. Run the same CLI version, feature flags and permissions for each configuration.
 
 ## Prepare candidate inputs
