@@ -6,7 +6,9 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
+import sqlite3
 import sys
 import tempfile
 from threading import Thread
@@ -15,6 +17,7 @@ import unittest
 from unittest.mock import patch
 
 from opencode_container import UnixRelay
+from opencode_container import stage_refreshed_auth
 import run_opencode as runner
 
 
@@ -42,6 +45,8 @@ class RunnerTests(unittest.TestCase):
 
     def test_event_usage_and_error_are_recorded(self):
         events = [
+            {"type": "benchmark_auth_preflight", "provider_connected": True, "model_listed": True,
+             "catalog_exit_code": 0, "auth_exit_code": 0},
             {"type": "step_finish", "part": {"reason": "stop", "cost": 0.02, "tokens": {
                 "input": 12, "output": 5, "reasoning": 2, "cache": {"read": 3, "write": 4}}}},
             {"type": "tool_use", "part": {}},
@@ -58,9 +63,70 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(data["cli_catalog_cost_usd"], 0.02)
         self.assertEqual(data["observed_models"], ["p/m"])
         self.assertEqual(data["observed_variants"], ["high"])
+        self.assertEqual(data["auth_preflight"], {
+            "provider_connected": True, "model_listed": True,
+            "catalog_exit_code": 0, "auth_exit_code": 0,
+        })
+
+    def test_catalog_limits_are_applied_only_to_known_openai_models(self):
+        luna = runner.configuration("openai", "gpt-6-luna")
+        self.assertEqual(luna["providers"]["openai"]["models"]["gpt-6-luna"]["limit"],
+                         {"context": 272000, "input": 272000, "output": 128000})
+        self.assertNotIn("providers", runner.configuration("openai", "unknown-model"))
+        self.assertNotIn("providers", runner.configuration("fixture", "gpt-6-luna"))
+        plugin = runner.configuration("openai", "gpt-6.2-sol", codex_plugin=True)
+        self.assertEqual(plugin["plugins"], ["/opt/opencode-plugin/node_modules/oc-codex-multi-auth"])
+        self.assertIn({"action": "plugin.use", "resource": "oc-codex-multi-auth", "effect": "allow"},
+                      plugin["policies"])
+
+    def test_auth_refresh_preserves_only_active_provider_credential(self):
+        with tempfile.TemporaryDirectory() as room:
+            source = Path(room) / "source.db"
+            target = Path(room) / "auth.db"
+            with sqlite3.connect(source) as database:
+                database.executescript(
+                    "CREATE TABLE credential(id TEXT, integration_id TEXT, active INT, time_updated INT);"
+                    "CREATE TABLE migration(id TEXT);"
+                    "CREATE TABLE session_v2(id TEXT);"
+                    "CREATE TABLE project(id TEXT);"
+                    "INSERT INTO credential VALUES('keep','openai',1,2);"
+                    "INSERT INTO credential VALUES('other','mcp',1,1);"
+                    "INSERT INTO migration VALUES('schema-version');"
+                    "INSERT INTO session_v2 VALUES('private-session');"
+                    "INSERT INTO project VALUES('private-project');"
+                )
+            stage_refreshed_auth(source, "openai", target)
+            self.assertTrue(runner.valid_auth_snapshot(target, "openai"))
+            with sqlite3.connect(target) as database:
+                self.assertEqual(database.execute("SELECT id FROM credential").fetchone(), ("keep",))
+                self.assertEqual(database.execute("SELECT count(*) FROM migration").fetchone(), (1,))
+                self.assertEqual(database.execute("SELECT count(*) FROM session_v2").fetchone(), (0,))
+                self.assertEqual(database.execute("SELECT count(*) FROM project").fetchone(), (0,))
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js for the plugin auth snapshot helper")
+    def test_plugin_auth_snapshot_contains_only_selected_pool_account(self):
+        with tempfile.TemporaryDirectory() as room:
+            source = Path(room) / "pool.json"
+            target = Path(room) / "snapshot.json"
+            accounts = [
+                {"accountId": "private-a", "accessToken": "secret-a", "refreshToken": "refresh-a"},
+                {"accountId": "private-b", "accessToken": "secret-b", "refreshToken": "refresh-b"},
+            ]
+            source.write_text(json.dumps({"version": 1, "accounts": accounts, "activeIndex": 0,
+                                          "activeIndexByFamily": {"gpt-6.2-sol": 1}}))
+            script = Path(runner.ROOT / "snapshot_codex_plugin_auth.mjs")
+            result = subprocess.run(["node", str(script), str(source), str(target), "1"],
+                                    capture_output=True, text=True, check=True)
+            snapshot = json.loads(target.read_text())
+            self.assertEqual(snapshot["accounts"], [accounts[1]])
+            self.assertEqual(snapshot["activeIndex"], 0)
+            self.assertEqual(snapshot["activeIndexByFamily"], {"gpt-6.2-sol": 0})
+            self.assertNotIn("secret-b", result.stdout + result.stderr)
 
     def test_timeout_removes_only_the_named_container(self):
-        args = SimpleNamespace(endpoint="example.com", credential_env=[], timeout=1, image="test")
+        args = SimpleNamespace(endpoint=["api.example.com", "auth.example.com"],
+                                credential_env=[], timeout=1, image="test",
+                                auth_db=None, plugin_auth=None)
         with patch.object(subprocess, "run", side_effect=[
             subprocess.TimeoutExpired("docker", 1), subprocess.CompletedProcess("docker", 0)
         ]) as call:
@@ -69,6 +135,10 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("--network", command)
         self.assertEqual(command[command.index("--network") + 1], "none")
         self.assertIn("--read-only", command)
+        self.assertIn("api.example.com:127.0.0.1",
+                      command[command.index("--add-host") + 1])
+        second_host = command.index("--add-host", command.index("--add-host") + 1)
+        self.assertEqual(command[second_host + 1], "auth.example.com:127.0.0.2")
         self.assertEqual(call.call_args_list[1].args[0],
                          ["docker", "rm", "-f", command[command.index("--name") + 1]])
 
@@ -85,7 +155,7 @@ class RunnerTests(unittest.TestCase):
 
             with (patch.object(sys, "argv", args), patch.object(runner, "invoke", side_effect=version),
                   patch.object(subprocess, "check_output", return_value="test-image"),
-                  patch.object(runner, "run_one", return_value="completed") as run,
+                  patch.object(runner, "run_one", return_value=("completed", True)) as run,
                   redirect_stdout(io.StringIO())):
                 self.assertEqual(runner.main(), 2)
                 self.assertEqual(run.call_count, 1)
@@ -125,18 +195,19 @@ class OpenCodeSmokeTest(unittest.TestCase):
             runner.freeze_inputs(inputs, Path(upstream) if upstream else None, candidates)
             relay = out / "relay"
             relay.mkdir(mode=0o711)
-            args = SimpleNamespace(endpoint="fixture.invalid", credential_env=[], timeout=30,
-                                   image=os.environ["OPENCODE_TEST_IMAGE"], out=out)
+            args = SimpleNamespace(endpoint=["fixture.invalid"], credential_env=[], timeout=30,
+                                   image=os.environ["OPENCODE_TEST_IMAGE"], out=out,
+                                   auth_db=None, plugin_auth=None, debug_opencode=False)
             config = runner.configuration("fixture")
             config["providers"] = {
                 "fixture": {"package": "@opencode/ai/providers/openai-compatible",
                             "settings": {"baseURL": "http://127.0.0.1:443/v1", "apiKey": "fixture"},
                             "models": {"documentation": {}}}
             }
-            with UnixRelay(relay / "inference.sock", args.endpoint) as server:
+            with UnixRelay(relay / f"{args.endpoint[0]}.sock", args.endpoint[0]) as server:
                 server.RequestHandlerClass = CompletionFixture
                 server.requests = []
-                (relay / "inference.sock").chmod(0o666)
+                (relay / f"{args.endpoint[0]}.sock").chmod(0o666)
                 thread = Thread(target=server.serve_forever, daemon=True)
                 thread.start()
                 try:
@@ -166,7 +237,7 @@ class OpenCodeSmokeTest(unittest.TestCase):
                 blind = out / "blind" / f"{meta['blind_id']}.json"
                 self.assertNotEqual(blind.stem, run.name)
                 self.assertEqual(json.loads(blind.read_text()), {"scenario": "event-driven", "edits": {}})
-            self.assertEqual(statuses, ["completed"] * len(candidates), diagnostics)
+            self.assertEqual(statuses, [("completed", True)] * len(candidates), diagnostics)
 
 
 if __name__ == "__main__":
