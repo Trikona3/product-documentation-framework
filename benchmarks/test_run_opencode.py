@@ -19,6 +19,7 @@ from unittest.mock import patch
 from opencode_container import UnixRelay
 from opencode_container import stage_refreshed_auth
 import run_opencode as runner
+import review_opencode as reviewer
 
 
 class RunnerTests(unittest.TestCase):
@@ -103,6 +104,13 @@ class RunnerTests(unittest.TestCase):
                 self.assertEqual(database.execute("SELECT count(*) FROM session_v2").fetchone(), (0,))
                 self.assertEqual(database.execute("SELECT count(*) FROM project").fetchone(), (0,))
 
+    def test_budget_estimation_accepts_round_trip_values(self):
+        for value in ("0", "0.05", "1.50"):
+            self.assertEqual(runner.dollars(value), Decimal(value))
+        for value in ("-0.01", "NaN", "Infinity", "abc"):
+            with self.subTest(value=value), self.assertRaises(runner.argparse.ArgumentTypeError):
+                runner.dollars(value)
+
     @unittest.skipUnless(shutil.which("node"), "requires Node.js for the plugin auth snapshot helper")
     def test_plugin_auth_snapshot_contains_only_selected_pool_account(self):
         with tempfile.TemporaryDirectory() as room:
@@ -122,6 +130,31 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(snapshot["activeIndex"], 0)
             self.assertEqual(snapshot["activeIndexByFamily"], {"gpt-6.2-sol": 0})
             self.assertNotIn("secret-b", result.stdout + result.stderr)
+
+    def test_blind_review_prompt_has_evidence_but_no_arm_metadata(self):
+        with tempfile.TemporaryDirectory() as room:
+            inputs = Path(room) / "inputs"
+            runner.freeze_inputs(inputs, None, ["none"])
+            blind = {"scenario": "event-driven", "edits": {"docs/sharing.md": "# Proposal"}}
+            prompt = reviewer.review_prompt("event-driven", inputs, blind)
+            self.assertIn("judging/expected.md", prompt)
+            self.assertIn("source/observations.md", prompt)
+            self.assertIn('"docs/sharing.md"', prompt)
+            for identity in ("openspec", "spec-kit", "agent-skills", "custom"):
+                self.assertNotIn(identity, prompt.lower())
+            self.assertNotIn("requested_model", prompt)
+
+    def test_review_scores_are_bounded_and_complete(self):
+        review = {
+            "reviewer": "clean session",
+            "scores": {key: 3 for key in reviewer.SCORE_KEYS},
+            "rationale": "Each deduction cites a specific supplied passage.",
+            "critical_errors": [], "human_corrections": None,
+        }
+        self.assertEqual(reviewer.validate_review(review), review)
+        malformed = {**review, "scores": {**review["scores"], "accuracy": 5}}
+        with self.assertRaises(ValueError):
+            reviewer.validate_review(malformed)
 
     def test_timeout_removes_only_the_named_container(self):
         args = SimpleNamespace(endpoint=["api.example.com", "auth.example.com"],

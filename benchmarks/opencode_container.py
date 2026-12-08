@@ -86,7 +86,7 @@ class LoopbackRelay(socketserver.ThreadingTCPServer):
 
 def run_opencode(command, env, expected_model=None, has_auth=False):
     cli = ["/usr/local/bin/opencode"]
-    if "run" not in command[:2]:
+    if "run" not in command:
         return subprocess.run(cli + command, env=env, stdin=subprocess.DEVNULL).returncode
     if has_auth:
         try:
@@ -121,8 +121,10 @@ def run_opencode(command, env, expected_model=None, has_auth=False):
         print(json.dumps({"type": "benchmark_model_observation", "models": [],
                           "error": "Expected one CLI session"}))
         return code
+    session_id = session_ids.pop()
+    print(json.dumps({"type": "benchmark_session_observation", "session_id": session_id}), flush=True)
     exported = subprocess.run(
-        cli + ["--standalone", "session", "export", session_ids.pop()],
+        cli + ["--standalone", "session", "export", session_id],
         env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
     )
     try:

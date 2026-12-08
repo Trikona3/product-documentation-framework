@@ -1,6 +1,8 @@
 # Controlled benchmark
 
-For OpenCode V2, use the [isolated OpenCode runbook](opencode.md). Both runners use the same synthetic benchmark, candidate definitions and review rubric.
+For OpenCode V2, use the [isolated OpenCode runbook](opencode.md). Both runners use the same synthetic benchmark, candidate definitions and review rubric. The real CLI runner is `run_opencode.py`; independent, blinded OpenCode scoring uses `review_opencode.py`.
+
+For the targeted follow-up after screening, preserve the pilot reviews, select the two strongest non-baseline candidates only after blinded scoring, then run those plus `none` once on the six remaining scenarios per tier. This is 36 planned generation calls (3 arms × 6 scenarios × 2 tiers), not the 105-per-tier matrix. Keep distinct run directories, model IDs/variants, **the same plugin account/credential within a tier**, and frozen candidate inputs/fixtures/ground truth. If a pool account must change mid-tier, stop or explicitly mark the remaining treatment comparison as confounded; do not silently rotate identities. Review the resulting documents in a separate blinded batch. A one-run-per-cell sample supports only provisional adoption; report uncertainty and refine the skill only against repeated, rubric-backed failure patterns.
 
 Use a dedicated VM or user account where the Codex read-only sandbox works. Set up a benchmark-only login, with no custom skills, persistent memory, MCP connectors or private repositories. Use only the public synthetic evidence supplied here. Run the same CLI version, feature flags and permissions for each configuration.
 
@@ -33,6 +35,23 @@ python3 benchmarks/run.py --out benchmark-runs/tier-screen --upstream ../upstrea
 Choose model IDs from the local catalog if it differs. A clean run folder contains telemetry and randomized blind filenames. Each candidate sees the same synthetic authority, starting documents, source observations and task prompt in a new temporary workspace. Candidate-specific guidance is the treatment. Keep the first successful screen to one task and one repeat per arm. Run all seven scenarios and three repeats after checking pilot quality and budget. For the larger run append `--repeat 3` and pass `--scenario` once per scenario key. This yields 315 executions for five configurations and three model tiers. Use a fresh output directory when changing runner version or conditions.
 
 ## Independent evaluation
+
+OpenCode isolated-review usage:
+
+```sh
+python3 benchmarks/review_opencode.py \
+  --image product-docs-opencode:local \
+  --endpoint chatgpt.com --endpoint auth.openai.com --endpoint models.opencode.ai \
+  --model openai/gpt-6.2-astra \
+  --inputs benchmark-runs/opencode-mid-screen/inputs \
+  --plugin-auth "$HOME/.cache/opencode/benchmark-auth/reviewer-account.json" \
+  --out "$HOME/benchmark-runs/opencode-reviews" \
+  --billing-basis "ChatGPT subscription; plugin credits disabled" \
+  --max-budget-usd 0.50 --reserve-per-review-usd 0.05 \
+  --blind benchmark-runs/opencode-mid-screen/blind/<random-id>.json
+```
+
+Pass only blind JSON files, the frozen public fixtures, scenario definitions and expected rubric to the evaluator process. The runner starts a fresh isolated CLI session for each artifact; generation identity and metadata are not supplied. Configure the reviewer account pool independently, preferably a different ChatGPT seat/model from the generation account. If no independent eligible account or model is available, report that limitation and do not call generation self-scoring an independent review.
 
 Give the reviewer the blind artifact, corresponding scenario from scenarios.json, fixtures and judging/expected.md. Hide candidate and model identities. Use a fresh session on a stronger model and a separate human reviewer for disputed outcomes. Save one JSON object per blind ID under a reviews directory, for example:
 

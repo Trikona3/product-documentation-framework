@@ -88,7 +88,7 @@ def configuration(provider, model=None, codex_plugin=False):
     if provider == "openai" and model in {"gpt-6-luna", "gpt-6.2-sol", "gpt-6.2-astra"}:
         # Keep model identity/limits explicit if the runtime catalog is unavailable.
         # Codex plugin working contexts differ by model family.
-        context = 272000 if model == "gpt-6-luna" else 500000
+        context = 272000 if model in {"gpt-6-luna", "gpt-6.2-astra"} else 500000
         config["providers"] = {"openai": {"models": {model: {
             "name": model, "limit": {"context": context, "input": context, "output": 128000}
         }}}}
@@ -116,6 +116,7 @@ def read_events(raw):
     cli_costs = []
     auth_preflight = None
     auth_refresh = None
+    observed_session = None
     for line in raw.splitlines():
         if not line.strip():
             continue
@@ -132,6 +133,8 @@ def read_events(raw):
             )}
         elif kind == "benchmark_auth_refresh":
             auth_refresh = event.get("updated") is True
+        elif kind == "benchmark_session_observation":
+            observed_session = event.get("session_id")
         elif kind == "benchmark_model_observation":
             models.update(event["models"])
             variants.update(event.get("variants", []))
@@ -167,6 +170,7 @@ def read_events(raw):
         "observed_variants": sorted(variants), "errors": errors, "finish_reasons": finishes,
         "auth_preflight": auth_preflight,
         "auth_refresh_updated": auth_refresh,
+        "observed_session": observed_session,
         "cli_catalog_cost_usd": (sum(cli_costs) if cli_costs and None not in cli_costs else None),
     }
 
@@ -232,8 +236,7 @@ def run_one(args, room, inputs, tier, model, candidate, scenario, repeat, proven
     if args.debug_opencode:
         command.extend(["--log-level", "debug", "--print-logs"])
     command.extend(["run", "--archived", "--title", "Documentation benchmark",
-               "--format", "json", "--model", model, "--", prompt]
-                   )
+                    "--format", "json", "--model", model, "--", prompt])
     start = time.monotonic()
     with (run / "events.jsonl").open("wb") as events, (run / "stderr.txt").open("wb") as stderr:
         exit_code, timed_out = invoke(args, room, command, model.split("/", 1)[0], events, stderr)
@@ -365,6 +368,8 @@ def main():
         args.plugin_auth = args.plugin_auth.resolve(strict=True)
         if not args.plugin_auth.is_file():
             parser.error("--plugin-auth must be a regular single-account pool file")
+        if not valid_plugin_snapshot(args.plugin_auth):
+            parser.error("--plugin-auth must contain exactly one active account with OAuth fields")
     if args.auth_db:
         args.auth_db = args.auth_db.resolve(strict=True)
         if not args.auth_db.is_file() or args.credential_env:
@@ -401,6 +406,7 @@ def main():
         )
     reserved = Decimal(0)
     failed = False
+    source_plugin_auth = args.plugin_auth
     with tempfile.TemporaryDirectory(prefix="docs-relay-") as scratch:
         room = Path(scratch)
         room.chmod(0o711)
@@ -452,6 +458,11 @@ def main():
             for server in servers:
                 server.shutdown()
                 server.server_close()
+            if source_plugin_auth and args.plugin_auth and args.plugin_auth.is_dir():
+                refreshed = args.plugin_auth / "oc-codex-multi-auth-accounts.json"
+                if valid_plugin_snapshot(refreshed):
+                    shutil.copyfile(refreshed, source_plugin_auth)
+                    source_plugin_auth.chmod(0o600)
     return int(failed)
 
 
