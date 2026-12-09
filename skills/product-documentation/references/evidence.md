@@ -1,0 +1,7 @@
+# Evidence and change review
+
+Record the product environment, immutable revision or synthetic snapshot identifier, inspected entry point, relevant test and whether it was inspected or executed. Cite the source path for factual/status claims. A source review supports a source-level claim. Runtime verification requires an executed test or observation in the named environment. Record the evidence date when known. State “not verified” when evidence is absent; assert absence or nonimplementation only when the inspected evidence supports that conclusion.
+
+Track each linked requirement as unverified, verified in source, verified in a named environment, or drift. Before marking drift, compare the approved and observed behaviors at the same scope; behavior permitted by the approved rule is not a discrepancy. When source changes, compare pinned files or test surfaces at the target revision, recheck affected requirements and update evidence. A changed file is a review signal. For confirmed drift record the approved behavior, observed behavior, user impact and owner decision needed. Update the approved rule only with explicit authority.
+
+Maintain a proposal with affected IDs, requested delta, impact across features, migration or rollback if applicable, and tests. Retain rejected or superseded decisions for history. Check duplicate requests and conflicting deltas by ID and behavior, including paraphrased requests. Approve each requested behavior change before updating the canonical page.

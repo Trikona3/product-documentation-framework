@@ -1,0 +1,13 @@
+# Upstream implementation and license review
+
+This extends the preliminary candidate review. The cloned revisions below supplied the implementation evidence. No upstream implementation was copied into the framework. Benchmark candidate packs are prepared locally from these repositories.
+
+| Candidate | Reviewed implementation and license | Use and limits |
+|---|---|---|
+| OpenSpec | [Schema, templates and MIT license](https://github.com/Fission-AI/OpenSpec/tree/7413e4142d8e1639f03dd718f654b771cc2b874d) | The schema tracks proposal, delta specs, design and tasks with explicit artifact dependencies. It supports behavior-neutral changes without a normative delta. Adopt the proposal separation and explicit deltas. The full workflow carries more context and assumes a change-oriented artifact structure. |
+| GitHub Spec Kit | [Templates, CLI and MIT license](https://github.com/github/spec-kit/tree/be0c8d65066b576ddf734ea7a58db0b45c0e0b0f) | Specification template uses user scenarios, priority, independent checks, requirements and explicit clarification markers. Adopt testable requirements and explicit unknowns. Its feature development and planning artifacts have more overhead than a small documentation maintenance edit. |
+| Addy Osmani Agent Skills | [Documentation and ADR skill and MIT license](https://github.com/addyosmani/agent-skills/tree/57d90c8b288b6d87787e6451f24af6e095ef4488) | The skill covers decision lifecycle, inline documentation, changelogs and drift. Adopt scoped ADRs and evidence review. It does not prescribe a product hierarchy or a dual approval/implementation ledger. |
+| Diátaxis | [Source pages and CC BY-SA 4.0 license](https://github.com/evildmp/diataxis-documentation-framework/tree/957c09ca40b4a1edc23874f713e01937d50d54d5) | Distinguishes tutorials, how-to guides, reference and explanation by reader need. Use to shape reader-facing pages. It supplies no requirement ID scheme or change workflow. Adaptations of licensed content require attribution and share-alike terms. No text or assets copied. |
+| Vale | [CLI, rules and MIT license](https://github.com/vale-cli/vale/tree/8c49343bb9cfe89acb6c685cb249fa8972117908) | Styles enforce prose conventions with configurable rules. Optional publishing integration for terminology checks. Rule passes cannot establish evidence accuracy or approval. Examine each external style's license independently. |
+
+Keep license and copyright notices with any substantial upstream materials if redistributed. The benchmark repository excludes generated candidate packs. These findings describe inspected artifacts. Comparative quality, cost and compatibility need execution evidence.
